@@ -55,11 +55,13 @@ DEFAULT_CONFIG = {
     'file_path': './uploads/find_duplicate_data.xlsx',
     'sheet_name': 0,
     'threshold': 75,
+    'type_col': '题型代码',
     'stem_col': '试题（题干）',
     'option_cols': [
         '试题（选项A）', '试题（选项B）', '试题（选项C）', 
         '试题（选项D）', '试题（选项E）'
     ],
+    'answer_col': '正确答案',
     'output_suffix': '_with_repeat',
     'mode': 'smart_match'  # full, question_only, options_only, smart_match
 }
@@ -180,7 +182,7 @@ class DuplicateChecker:
             available_cols = list(self.df.columns)
             
             # 验证并映射必要的列
-            required_cols = [self.config['stem_col']] + self.config['option_cols']
+            required_cols = [self.config['type_col'], self.config['stem_col']] + self.config['option_cols'] + [self.config['answer_col']]
             missing_cols = []
             
             for required_col in required_cols:
@@ -202,8 +204,10 @@ class DuplicateChecker:
                 return False
             
             # 更新配置中的列名为实际的列名
+            self.config['type_col'] = column_mapping[self.config['type_col']]
             self.config['stem_col'] = column_mapping[self.config['stem_col']]
             self.config['option_cols'] = [column_mapping[col] for col in self.config['option_cols']]
+            self.config['answer_col'] = column_mapping[self.config['answer_col']]
                 
             logger.info(f"成功加载数据，共 {len(self.df)} 行")
             return True
@@ -224,6 +228,14 @@ class DuplicateChecker:
             Tuple[float, List[float]]: (题干相似度, 选项相似度列表)
         """
         try:
+            # 首先检查题型代码是否相同
+            type1 = str(row1[self.config['type_col']]).strip()
+            type2 = str(row2[self.config['type_col']]).strip()
+            
+            # 如果题型代码不同，直接返回0相似度
+            if type1 != type2:
+                return 0.0, [0.0] * len(self.config['option_cols'])
+            
             # 计算题干相似度
             stem1 = str(row1[self.config['stem_col']]).strip()
             stem2 = str(row2[self.config['stem_col']]).strip()
@@ -231,6 +243,14 @@ class DuplicateChecker:
             
             # 计算选项相似度 - 使用智能匹配算法
             options_sim = self._calculate_options_similarity_smart(row1, row2)
+            
+            # 检查正确答案是否相同
+            answer1 = str(row1[self.config['answer_col']]).strip()
+            answer2 = str(row2[self.config['answer_col']]).strip()
+            
+            # 如果正确答案不同，降低题干相似度
+            if answer1 != answer2:
+                stem_sim = stem_sim * 0.8  # 降低20%
             
             return stem_sim, options_sim
             
@@ -450,7 +470,9 @@ class DuplicateChecker:
                     # 判断是否匹配
                     if self.is_match(stem_sim, options_sim):
                         # 计算综合相似度（题干权重0.4，选项权重0.6）
-                        avg_options_sim = sum(options_sim) / len(options_sim) if len(options_sim) > 0 else 0
+                        # 只考虑有效选项（相似度>0的选项）
+                        valid_options_sim = [sim for sim in options_sim if sim > 0]
+                        avg_options_sim = sum(valid_options_sim) / len(valid_options_sim) if valid_options_sim else 0
                         combined_sim = stem_sim * 0.4 + avg_options_sim * 0.6
                         
                         # 更新最佳匹配
@@ -549,6 +571,48 @@ class DuplicateChecker:
         except Exception as e:
             logger.error(f"保存匹配结果失败: {e}")
             return False
+    
+    def _get_unique_filename(self, file_path: str) -> str:
+        """
+        获取唯一的文件名，如果文件已存在则自动添加序号或时间戳
+        
+        参数:
+            file_path (str): 原始文件路径
+            
+        返回:
+            str: 唯一的文件路径
+        """
+        import os
+        from datetime import datetime
+        
+        path_obj = Path(file_path)
+        
+        # 如果文件不存在，直接返回原路径
+        if not path_obj.exists():
+            return file_path
+        
+        # 分离文件名和扩展名
+        stem = path_obj.stem
+        suffix = path_obj.suffix
+        parent = path_obj.parent
+        
+        # 方法1: 尝试添加序号 (1), (2), (3)...
+        counter = 1
+        while counter <= 999:  # 限制最大尝试次数
+            new_name = f"{stem}({counter}){suffix}"
+            new_path = parent / new_name
+            if not new_path.exists():
+                logger.info(f"检测到重名文件，自动重命名为: {new_name}")
+                return str(new_path)
+            counter += 1
+        
+        # 方法2: 如果序号方法失败，使用时间戳
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        new_name = f"{stem}_{timestamp}{suffix}"
+        new_path = parent / new_name
+        
+        logger.info(f"使用时间戳重命名文件: {new_name}")
+        return str(new_path)
     
     def get_summary(self) -> Dict[str, Any]:
         """
@@ -772,20 +836,69 @@ class DuplicateChecker:
                 input_path = Path(self.config['file_path'])
                 output_path = input_path.parent / f"{input_path.stem}{self.config['output_suffix']}.xlsx"
             
-            logger.info(f"正在保存结果到: {output_path}")
+            # 处理重名文件问题
+            final_output_path = self._get_unique_filename(str(output_path))
+            logger.info(f"正在保存结果到: {final_output_path}")
             
             # 确保输出目录存在
-            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(final_output_path).parent.mkdir(parents=True, exist_ok=True)
             
             # 保存到Excel文件
-            self.df.to_excel(output_path, index=False, engine='openpyxl')
+            self.df.to_excel(final_output_path, index=False, engine='openpyxl')
             
-            logger.info(f"结果已保存到: {output_path}")
+            logger.info(f"结果已保存到: {final_output_path}")
+            
+            # 如果使用了重命名，提醒用户
+            if final_output_path != str(output_path):
+                logger.info(f"注意: 由于原文件名已存在，文件已保存为: {Path(final_output_path).name}")
+            
             return True
             
         except Exception as e:
             logger.error(f"保存结果失败: {e}")
             return False
+    
+    def _get_unique_filename(self, file_path: str) -> str:
+        """
+        获取唯一的文件名，如果文件已存在则自动添加序号或时间戳
+        
+        参数:
+            file_path (str): 原始文件路径
+            
+        返回:
+            str: 唯一的文件路径
+        """
+        import os
+        from datetime import datetime
+        
+        path_obj = Path(file_path)
+        
+        # 如果文件不存在，直接返回原路径
+        if not path_obj.exists():
+            return file_path
+        
+        # 分离文件名和扩展名
+        stem = path_obj.stem
+        suffix = path_obj.suffix
+        parent = path_obj.parent
+        
+        # 方法1: 尝试添加序号 (1), (2), (3)...
+        counter = 1
+        while counter <= 999:  # 限制最大尝试次数
+            new_name = f"{stem}({counter}){suffix}"
+            new_path = parent / new_name
+            if not new_path.exists():
+                logger.info(f"检测到重名文件，自动重命名为: {new_name}")
+                return str(new_path)
+            counter += 1
+        
+        # 方法2: 如果序号方法失败，使用时间戳
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        new_name = f"{stem}_{timestamp}{suffix}"
+        new_path = parent / new_name
+        
+        logger.info(f"使用时间戳重命名文件: {new_name}")
+        return str(new_path)
     
     def get_summary(self) -> Dict[str, Any]:
         """
@@ -866,7 +979,7 @@ class TableMatcher:
             )
             
             # 验证必要的列是否存在，使用列名映射处理空格问题
-            required_cols = [self.config['stem_col']] + self.config['option_cols']
+            required_cols = [self.config['type_col'], self.config['stem_col']] + self.config['option_cols'] + [self.config['answer_col']]
             
             # 创建列名映射字典（处理空格问题）
             def create_column_mapping(columns):
@@ -947,10 +1060,24 @@ class TableMatcher:
             Tuple[float, List[float]]: (题干相似度, 选项相似度列表)
         """
         try:
+            # 检查题型代码是否相同
+            type1 = str(row_a[self.config['type_col']]).strip()
+            type2 = str(row_b[self.config['type_col']]).strip()
+            if type1 != type2:
+                # 题型代码不同，直接返回0相似度
+                return 0.0, [0.0] * len(self.config['option_cols'])
+            
             # 计算题干相似度
             stem1 = str(row_a[self.config['stem_col']]).strip()
             stem2 = str(row_b[self.config['stem_col']]).strip()
             stem_sim = fuzz.token_set_ratio(stem1, stem2)
+            
+            # 检查正确答案是否相同
+            answer1 = str(row_a[self.config['answer_col']]).strip()
+            answer2 = str(row_b[self.config['answer_col']]).strip()
+            if answer1 != answer2:
+                # 正确答案不同，降低题干相似度
+                stem_sim = stem_sim * 0.8
             
             # 计算选项相似度 - 使用智能匹配算法
             options_sim = self._calculate_options_similarity_smart(row_a, row_b)
@@ -1067,19 +1194,41 @@ class TableMatcher:
         if mode == 'question_only':
             return stem_sim >= threshold
         elif mode == 'options_only':
-            return all(sim >= threshold for sim in options_sim)
+            # 只考虑有效选项（相似度>0的选项）
+            valid_options_sim = [sim for sim in options_sim if sim > 0]
+            if not valid_options_sim:
+                return False  # 没有有效选项
+            return all(sim >= threshold for sim in valid_options_sim)
         elif mode == 'smart_match':
-            # 智能匹配模式：如果选项几乎完全相同，则降低题干阈值要求
-            avg_options_sim = sum(options_sim) / len(options_sim) if options_sim else 0
-            if avg_options_sim >= 95:  # 选项几乎完全相同
-                # 降低题干阈值到70%或原阈值的87.5%，取较大值
-                smart_threshold = max(70, threshold * 0.875)
+            # 智能匹配模式：只考虑有效选项，忽略空选项
+            valid_options_sim = [sim for sim in options_sim if sim > 0]
+            
+            if not valid_options_sim:
+                # 如果没有有效选项（如判断题），只看题干
+                return stem_sim >= threshold
+            
+            # 计算有效选项的平均相似度
+            avg_valid_options_sim = sum(valid_options_sim) / len(valid_options_sim)
+            
+            # 检查有效选项中高相似度选项的比例
+            high_sim_count = sum(1 for sim in valid_options_sim if sim >= 90)
+            total_valid_options = len(valid_options_sim)
+            
+            # 如果大部分有效选项都高度相似（>=90%），启用智能模式
+            if (high_sim_count >= max(1, total_valid_options * 0.6)) and avg_valid_options_sim >= 85:
+                # 降低题干阈值到70%或原阈值的80%，取较大值
+                smart_threshold = max(70, threshold * 0.8)
                 return stem_sim >= smart_threshold
             else:
-                # 使用标准阈值
-                return stem_sim >= threshold and all(sim >= threshold for sim in options_sim)
+                # 使用标准阈值，但只要求有效选项达标
+                valid_options_ok = all(sim >= threshold for sim in valid_options_sim)
+                return stem_sim >= threshold and valid_options_ok
         else:  # full mode
-            return stem_sim >= threshold and all(sim >= threshold for sim in options_sim)
+            # 只考虑有效选项
+            valid_options_sim = [sim for sim in options_sim if sim > 0]
+            if not valid_options_sim:
+                return stem_sim >= threshold  # 没有有效选项时只看题干
+            return stem_sim >= threshold and all(sim >= threshold for sim in valid_options_sim)
     
     def analyze_differences(self, row_a: pd.Series, row_b: pd.Series) -> Tuple[Dict[str, Any], str]:
         """
@@ -1265,7 +1414,9 @@ class TableMatcher:
                     # 判断是否匹配
                     if self.is_match(stem_sim, options_sim):
                         # 计算综合相似度（题干权重0.4，选项权重0.6）
-                        avg_options_sim = sum(options_sim) / len(options_sim) if options_sim else 0
+                        # 只考虑有效选项（相似度>0的选项）
+                        valid_options_sim = [sim for sim in options_sim if sim > 0]
+                        avg_options_sim = sum(valid_options_sim) / len(valid_options_sim) if valid_options_sim else 0
                         combined_sim = stem_sim * 0.4 + avg_options_sim * 0.6
                         
                         # 更新最佳匹配
@@ -1313,7 +1464,9 @@ class TableMatcher:
     
     def save_results(self, output_path: str) -> bool:
         """
-        保存匹配结果
+        保存匹配结果，输出两个表格：
+        1. 主表A标记匹配到的项目
+        2. 子表B标记未匹配到的项目
         
         参数:
             output_path (str): 输出文件路径
@@ -1322,19 +1475,62 @@ class TableMatcher:
             bool: 保存成功返回True，失败返回False
         """
         try:
-            if self.table_a is None:
-                logger.error("没有A表格数据可保存")
+            if self.table_a is None or self.table_b is None:
+                logger.error("没有表格数据可保存")
                 return False
             
-            logger.info(f"正在保存匹配结果到: {output_path}")
+            # 处理重名文件问题
+            final_output_path = self._get_unique_filename(output_path)
+            logger.info(f"正在保存匹配结果到: {final_output_path}")
             
             # 确保输出目录存在
-            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(final_output_path).parent.mkdir(parents=True, exist_ok=True)
             
-            # 保存到Excel文件
-            self.table_a.to_excel(output_path, index=False, engine='openpyxl')
+            # 准备B表格的匹配状态标记
+            match_col = f'匹配标记_{self.config["threshold"]}%'
+            b_table_with_status = self.table_b.copy()
+            b_table_with_status[f'匹配状态_{self.config["threshold"]}%'] = '未匹配'
+            b_table_with_status[f'未匹配原因_{self.config["threshold"]}%'] = ''
             
-            logger.info(f"匹配结果已保存到: {output_path}")
+            # 标记B表格中已匹配的行
+            matched_b_indices = set()
+            for a_idx, b_idx, similarity in self.matches:
+                matched_b_indices.add(b_idx)
+                b_table_with_status.at[b_idx, f'匹配状态_{self.config["threshold"]}%'] = '已匹配'
+                b_table_with_status.at[b_idx, f'未匹配原因_{self.config["threshold"]}%'] = f'在A表第{a_idx+1}行找到匹配(相似度:{similarity:.1f}%)'
+            
+            # 为未匹配的B表格行分析原因
+            for b_idx in range(len(self.table_b)):
+                if b_idx not in matched_b_indices:
+                    reason = self._analyze_unmatch_reason(b_idx)
+                    b_table_with_status.at[b_idx, f'未匹配原因_{self.config["threshold"]}%'] = reason
+            
+            # 创建未匹配行报告（仅包含未匹配的B表格行）
+            unmatched_b_table = b_table_with_status[b_table_with_status[f'匹配状态_{self.config["threshold"]}%'] == '未匹配'].copy()
+            
+            # 使用ExcelWriter保存多个工作表
+            with pd.ExcelWriter(final_output_path, engine='openpyxl') as writer:
+                # 保存主表A（带匹配标记）
+                self.table_a.to_excel(writer, sheet_name='A表_匹配结果', index=False)
+                
+                # 保存子表B（带匹配状态）
+                b_table_with_status.to_excel(writer, sheet_name='B表_匹配状态', index=False)
+                
+                # 保存未匹配行报告
+                if len(unmatched_b_table) > 0:
+                    unmatched_b_table.to_excel(writer, sheet_name='未匹配行报告', index=False)
+                else:
+                    # 如果没有未匹配行，创建一个空的工作表说明
+                    empty_df = pd.DataFrame({'说明': ['B表格中的所有行都在A表格中找到了匹配']})
+                    empty_df.to_excel(writer, sheet_name='未匹配行报告', index=False)
+            
+            logger.info(f"匹配结果已保存到: {final_output_path}")
+            logger.info(f"输出包含3个工作表: A表_匹配结果, B表_匹配状态, 未匹配行报告")
+            
+            # 如果使用了重命名，提醒用户
+            if final_output_path != output_path:
+                logger.info(f"注意: 由于原文件名已存在，文件已保存为: {Path(final_output_path).name}")
+            
             return True
             
         except Exception as e:
@@ -1354,7 +1550,12 @@ class TableMatcher:
         match_col = f'匹配标记_{self.config["threshold"]}%'
         diff_col = f'差异分析_{self.config["threshold"]}%'
         
-        matched_count = len(self.table_a[self.table_a[match_col] == '已选中'])
+        # A表格中被匹配的行数
+        a_matched_count = len(self.table_a[self.table_a[match_col] == '已选中'])
+        
+        # B表格中匹配的行数（基于matches列表）
+        b_matched_count = len(self.matches)
+        b_unmatched_count = len(self.table_b) - b_matched_count
         
         # 统计差异信息
         modified_count = 0
@@ -1372,17 +1573,38 @@ class TableMatcher:
             # 统计选项修改数量
             options_modified_count = len(modified_rows[modified_rows[diff_col].str.contains('选项', na=False)])
         
+        # 统计未匹配原因
+        unmatch_reasons = {}
+        for b_idx in range(len(self.table_b)):
+            if b_idx not in [match[1] for match in self.matches]:
+                reason = self._analyze_unmatch_reason(b_idx)
+                # 简化原因描述用于统计
+                if '题干相似度不足' in reason:
+                    key = '题干相似度不足'
+                elif '选项相似度不足' in reason:
+                    key = '选项相似度不足'
+                elif '综合相似度不足' in reason:
+                    key = '综合相似度不足'
+                else:
+                    key = '其他原因'
+                
+                unmatch_reasons[key] = unmatch_reasons.get(key, 0) + 1
+        
         return {
             'table_a_rows': len(self.table_a),
             'table_b_rows': len(self.table_b),
-            'matched_rows': matched_count,
-            'match_rate': f"{(matched_count / len(self.table_b) * 100):.2f}%" if len(self.table_b) > 0 else "0%",
+            'matched_rows': a_matched_count,  # A表格中被匹配的行数
+            'b_matched_rows': b_matched_count,  # B表格中匹配的行数
+            'b_unmatched_rows': b_unmatched_count,  # B表格中未匹配的行数
+            'match_rate': f"{(b_matched_count / len(self.table_b) * 100):.2f}%" if len(self.table_b) > 0 else "0%",
+            'unmatch_rate': f"{(b_unmatched_count / len(self.table_b) * 100):.2f}%" if len(self.table_b) > 0 else "0%",
             'modified_rows': modified_count,
             'stem_modified_count': stem_modified_count,
             'options_modified_count': options_modified_count,
-            'modification_rate': f"{(modified_count / matched_count * 100):.2f}%" if matched_count > 0 else "0%",
+            'modification_rate': f"{(modified_count / b_matched_count * 100):.2f}%" if b_matched_count > 0 else "0%",
+            'unmatch_reasons': unmatch_reasons,
             'threshold': self.config['threshold'],
-            'mode': self.config['mode']
+            'mode': self.config.get('mode', 'smart_match')
         }
 
 

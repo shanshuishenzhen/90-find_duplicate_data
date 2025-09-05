@@ -789,6 +789,7 @@ class DuplicateFinderApp:
         self.compare_log_message("表格比较完成！")
         self.compare_log_message(f"A表格总行数: {result.get('table_a_rows', 'N/A')}")
         self.compare_log_message(f"B表格总行数: {result.get('table_b_rows', 'N/A')}")
+        self.compare_log_message(f"A表格匹配行数: {result.get('matched_rows', 'N/A')}")
         self.compare_log_message(f"B表格匹配行数: {result.get('b_matched_rows', 'N/A')}")
         self.compare_log_message(f"B表格未匹配行数: {result.get('b_unmatched_rows', 'N/A')}")
         self.compare_log_message(f"匹配率: {result.get('match_rate', 'N/A')}")
