@@ -1,0 +1,23 @@
+# -*- coding: utf-8 -*-
+# 题库查重工具依赖包列表
+# 安装命令: pip install -r requirements.txt
+
+# 数据处理核心库
+pandas>=2.0.0,<3.0.0
+
+# Excel文件读写支持
+openpyxl>=3.1.0,<4.0.0
+
+# 快速字符串匹配算法
+rapidfuzz>=3.0.0,<4.0.0
+
+# GUI界面支持 (Python内置tkinter的补充)
+# tkinter 是Python标准库，无需额外安装
+
+# 打包工具
+pyinstaller>=5.0.0,<7.0.0
+
+# 开发和测试工具 (可选)
+# pytest>=7.0.0,<8.0.0
+# black>=23.0.0,<24.0.0
+# flake8>=6.0.0,<7.0.0

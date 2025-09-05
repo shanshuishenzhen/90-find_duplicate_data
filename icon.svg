@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- 背景圆形 -->
+  <circle cx="128" cy="128" r="120" fill="#4A90E2" stroke="#2E5C8A" stroke-width="4"/>
+  
+  <!-- 文档图标 -->
+  <rect x="70" y="60" width="80" height="100" rx="8" fill="#FFFFFF" stroke="#E0E0E0" stroke-width="2"/>
+  <rect x="80" y="70" width="60" height="4" fill="#4A90E2"/>
+  <rect x="80" y="80" width="60" height="4" fill="#4A90E2"/>
+  <rect x="80" y="90" width="40" height="4" fill="#4A90E2"/>
+  
+  <!-- 第二个文档（重叠效果） -->
+  <rect x="90" y="80" width="80" height="100" rx="8" fill="#FFFFFF" stroke="#E0E0E0" stroke-width="2"/>
+  <rect x="100" y="90" width="60" height="4" fill="#E74C3C"/>
+  <rect x="100" y="100" width="60" height="4" fill="#E74C3C"/>
+  <rect x="100" y="110" width="40" height="4" fill="#E74C3C"/>
+  
+  <!-- 查重标识（放大镜） -->
+  <circle cx="140" cy="140" r="20" fill="none" stroke="#F39C12" stroke-width="4"/>
+  <line x1="155" y1="155" x2="170" y2="170" stroke="#F39C12" stroke-width="4" stroke-linecap="round"/>
+  
+  <!-- 重复标识（等号） -->
+  <rect x="110" y="125" width="20" height="4" fill="#27AE60"/>
+  <rect x="110" y="135" width="20" height="4" fill="#27AE60"/>
+  
+  <!-- 标题文字区域 -->
+  <text x="128" y="220" text-anchor="middle" font-family="Microsoft YaHei, Arial, sans-serif" font-size="16" font-weight="bold" fill="#2C3E50">查重工具</text>
+</svg>

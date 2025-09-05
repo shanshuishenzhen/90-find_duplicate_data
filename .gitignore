@@ -1,0 +1,118 @@
+# -*- coding: utf-8 -*-
+# Git忽略文件配置 - 题库查重工具项目
+
+# Python相关
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# 虚拟环境
+.venv/
+venv/
+ENV/
+env/
+.env
+
+# IDE和编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# 项目特定文件
+# Excel临时文件
+~$*.xlsx
+~$*.xls
+*.tmp
+
+# 输出文件（可选择性忽略）
+# uploads/*_with_repeat.xlsx
+# uploads/*_result.xlsx
+
+# 日志文件
+*.log
+logs/
+
+# 配置文件（包含敏感信息）
+config.ini
+secrets.json
+.env.local
+.env.production
+
+# 备份文件
+*.bak
+*.backup
+*.old
+*.orig
+
+# 系统文件
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Windows
+*.lnk
+
+# 测试相关
+test_output/
+test_data/
+*.test
+
+# 文档生成
+docs/_build/
+docs/build/
+
+# 打包文件
+*.tar.gz
+*.zip
+*.rar
+*.7z
+
+# 临时目录
+temp/
+tmp/
